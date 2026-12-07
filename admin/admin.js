@@ -1823,9 +1823,13 @@ async function loadAgentList() {
   }
 }
 
+let currentAgentModalTab = 'details';
+
 function openAgentModal(isEdit = false) {
   document.getElementById('modal-agent').classList.remove('hidden');
   document.getElementById('temp-pass-result').classList.add('hidden');
+  const tempPassInput = document.getElementById('am-temp-password');
+  if (tempPassInput) tempPassInput.value = '';
   switchAgentTab('details');
 
   if (!isEdit) {
@@ -1859,6 +1863,7 @@ function closeAgentModal() {
 }
 
 function switchAgentTab(tab) {
+  currentAgentModalTab = tab;
   const tabDetails = document.getElementById('tab-details');
   const tabPass = document.getElementById('tab-password');
   const panelDetails = document.getElementById('tab-panel-details');
@@ -1881,6 +1886,12 @@ async function saveAgentModal() {
   const agentId = document.getElementById('am-agent-id').value;
   const isEdit = !!agentId;
   const saveBtn = document.getElementById('agent-modal-save-btn');
+  const tempPassword = (document.getElementById('am-temp-password')?.value || '').trim();
+
+  if (isEdit && currentAgentModalTab === 'password' && !tempPassword) {
+    showToast('Please enter a new temporary password.', 'error');
+    return;
+  }
 
   saveBtn.disabled = true;
   saveBtn.innerHTML = `<div class="spinner-sm mx-auto"></div>`;
@@ -1893,6 +1904,22 @@ async function saveAgentModal() {
         password: document.getElementById('am-password').value
       });
       showToast('Agent created successfully!');
+      closeAgentModal();
+      loadAgentList();
+    } else if (currentAgentModalTab === 'password') {
+      const res = await callBackend('setAgentTempPassword', {
+        agentId: agentId,
+        tempPassword: tempPassword
+      });
+      const resBox = document.getElementById('temp-pass-result');
+      const resVal = document.getElementById('temp-pass-value');
+      if (resBox && resVal) {
+        resVal.textContent = (res && res.tempPassword) || tempPassword;
+        resBox.classList.remove('hidden');
+      }
+      showToast(`Temporary password updated for agent!`);
+      closeAgentModal();
+      loadAgentList();
     } else {
       await callBackend('updateAgent', {
         agentId: agentId,
@@ -1900,10 +1927,16 @@ async function saveAgentModal() {
         email: document.getElementById('am-email').value.trim(),
         status: document.getElementById('am-status').value
       });
+      if (tempPassword) {
+        await callBackend('setAgentTempPassword', {
+          agentId: agentId,
+          tempPassword: tempPassword
+        });
+      }
       showToast('Agent details updated!');
+      closeAgentModal();
+      loadAgentList();
     }
-    closeAgentModal();
-    loadAgentList();
   } catch (err) {
     showToast(err.message, 'error');
   } finally {
