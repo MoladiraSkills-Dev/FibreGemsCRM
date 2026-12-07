@@ -48,6 +48,57 @@ function escJs(str) {
   return String(str).replace(/'/g, "\\'").replace(/"/g, '\\"');
 }
 
+function isWinBackStatus(status) {
+  const s = (status || '').toLowerCase().trim();
+  return s === 'win-back required' || s === 'win-back in progress' || s.includes('win-back') || s.includes('winback');
+}
+
+function isClosedLostOrColdStatus(status) {
+  const s = (status || '').toLowerCase().trim();
+  if (!s || isWinBackStatus(s)) return false;
+  return (
+    s === 'sale lost' ||
+    s === 'gone cold' ||
+    s === 'cold' ||
+    s === 'cold lead' ||
+    s === 'lost' ||
+    s === 'not interested' ||
+    s === 'invalid lead' ||
+    s === 'wrong number' ||
+    s === 'cancelled' ||
+    s === 'canceled' ||
+    s === 'closed' ||
+    s === 'duplicate' ||
+    s.includes('lost') ||
+    s.includes('cold') ||
+    s.includes('cancel')
+  );
+}
+
+function appendOutcomeReasonNote(reason) {
+  const notesEl = document.getElementById('co-notes');
+  if (!notesEl || !reason) return;
+  const current = notesEl.value.trim();
+  if (!current) {
+    notesEl.value = reason;
+  } else if (!current.toLowerCase().includes(reason.toLowerCase())) {
+    notesEl.value = `${current} | ${reason}`;
+  }
+  notesEl.focus();
+}
+
+function updateLostColdNoticeVisibility() {
+  const noticeEl = document.getElementById('co-lost-cold-notice');
+  if (!noticeEl) return;
+  const customStatus = (document.getElementById('co-custom-status') || {}).value || '';
+  const isClosing = isClosedLostOrColdStatus(selectedOutcomePreset) || isClosedLostOrColdStatus(customStatus);
+  noticeEl.classList.toggle('hidden', !isClosing);
+  if (isClosing) {
+    const rescheduleSection = document.getElementById('co-reschedule-section');
+    if (rescheduleSection) rescheduleSection.classList.add('hidden');
+  }
+}
+
 function showToast(msg, type = 'success') {
   const container = document.getElementById('toast-container');
   if (!container) return;
@@ -282,23 +333,28 @@ function renderCallbackCards() {
     const isOverdue = c.isOverdue && !c.isCompletedToday;
     const isPayment = c.isPromisedPayment;
     const isActivation = c.isActivationFollowUp;
+    const isWinBack = !!(c.isWinBack || isWinBackStatus(c.status));
 
-    // Card border colors: blue for activation check, purple for payment, amber for overdue, emerald for done
+    // Card border colors: fuchsia for win-back, blue for activation check, purple for payment, amber for overdue, emerald for done
     const cardBorder = c.isCompletedToday
       ? 'border-emerald-500/20 bg-emerald-950/10'
-      : isActivation
-        ? 'border-blue-500/40 bg-blue-950/15'
-        : isPayment
-          ? (isOverdue ? 'border-purple-500/60 bg-purple-950/20' : 'border-purple-500/30 bg-purple-950/10')
-          : (isOverdue ? 'border-amber-500/40 bg-amber-950/15' : 'border-white/10 bg-white/[0.02]');
+      : isWinBack
+        ? 'border-fuchsia-500/40 bg-fuchsia-950/15'
+        : isActivation
+          ? 'border-blue-500/40 bg-blue-950/15'
+          : isPayment
+            ? (isOverdue ? 'border-purple-500/60 bg-purple-950/20' : 'border-purple-500/30 bg-purple-950/10')
+            : (isOverdue ? 'border-amber-500/40 bg-amber-950/15' : 'border-white/10 bg-white/[0.02]');
 
     const avatarColor = c.isCompletedToday
       ? 'bg-emerald-500/20 text-emerald-300'
-      : isActivation
-        ? 'bg-blue-500/20 text-blue-300'
-        : isPayment
-          ? 'bg-purple-500/20 text-purple-300'
-          : (isOverdue ? 'bg-amber-500/20 text-amber-300' : 'bg-fiber-500/20 text-fiber-300');
+      : isWinBack
+        ? 'bg-fuchsia-500/20 text-fuchsia-300'
+        : isActivation
+          ? 'bg-blue-500/20 text-blue-300'
+          : isPayment
+            ? 'bg-purple-500/20 text-purple-300'
+            : (isOverdue ? 'bg-amber-500/20 text-amber-300' : 'bg-fiber-500/20 text-fiber-300');
 
     const cStr = encodeURIComponent(JSON.stringify(c));
     return `<div class="p-4 rounded-2xl border ${cardBorder} hover:border-fiber-500/50 transition-all shadow-sm cursor-pointer" onclick="openLeadDetail('${cStr}')">
@@ -313,6 +369,7 @@ function renderCallbackCards() {
             <div class="flex-1 min-w-0">
               <div class="flex items-center gap-2 flex-wrap">
                 <h4 class="text-base font-bold text-white tracking-tight">${escHtml(c.name)}</h4>
+                ${isWinBack ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/30">🔄 Win-Back Season</span>` : ''}
                 ${isActivation ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30 animate-pulse">🚀 1-Week Activation Check</span>` : ''}
                 ${isPayment ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30">💳 Payment Follow-Up</span>` : ''}
                 ${isOverdue && !isPayment && !isActivation ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">⚠️ Overdue (${c.daysOverdue}d)</span>` : ''}
@@ -449,8 +506,17 @@ async function saveLeadStatusChange() {
   }
 
   try {
-    const payload = { status: newStatus };
-    if (newStatus === 'Payment Promised') {
+    const isClosing = isClosedLostOrColdStatus(newStatus);
+    const payload = {
+      status: newStatus,
+      outcome: newStatus
+    };
+    if (isClosing) {
+      payload.nextAction = 'No Further Action';
+      payload.nextActionDate = '';
+      payload.nextActionTime = '';
+      payload.promisedPaymentDate = '';
+    } else if (newStatus === 'Payment Promised') {
       payload.nextAction = 'Payment Follow-Up';
       if (currentOpenLead.promisedPaymentDate) {
         payload.promisedPaymentDate = currentOpenLead.promisedPaymentDate;
@@ -464,8 +530,13 @@ async function saveLeadStatusChange() {
     currentOpenLead.status = newStatus;
     const displayEl = document.getElementById('ld-status');
     if (displayEl) displayEl.textContent = newStatus;
-    showToast(`Status updated to "${newStatus}"!`, 'success');
     toggleLeadStatusEdit(false);
+    if (isClosing) {
+      closeLeadDetail();
+      showToast(`Finalized as "${newStatus}". Customer closed and removed from your queue & worklist.`, 'success');
+    } else {
+      showToast(`Status updated to "${newStatus}"!`, 'success');
+    }
     refreshDailyData();
     loadWorklist();
   } catch (err) {
@@ -496,8 +567,10 @@ function openLeadDetail(cObjStr) {
   let badgesHtml = '';
   const isPayment = c.isPromisedPayment;
   const isActivation = c.isActivationFollowUp;
+  const isWinBack = !!(c.isWinBack || isWinBackStatus(c.status));
   const isOverdue = c.isOverdue && !c.isCompletedToday;
   
+  if (isWinBack) badgesHtml += '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/30">🔄 Win-Back Season</span>';
   if (isActivation) badgesHtml += '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30">🚀 Activation</span>';
   if (isPayment) badgesHtml += '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30">💳 Payment</span>';
   if (isOverdue && !isPayment && !isActivation) badgesHtml += '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">⚠️ Overdue</span>';
@@ -880,7 +953,7 @@ function selectOutcomePreset(preset) {
   selectedOutcomePreset = preset;
 
   document.querySelectorAll('.outcome-preset-btn').forEach(b => {
-    b.classList.remove('ring-2', 'ring-fiber-400', 'ring-purple-400', 'ring-emerald-400', 'ring-blue-400', 'ring-teal-400');
+    b.classList.remove('ring-2', 'ring-fiber-400', 'ring-purple-400', 'ring-emerald-400', 'ring-blue-400', 'ring-teal-400', 'ring-red-400', 'ring-rose-400', 'ring-slate-400');
   });
   const activeBtn = document.querySelector(`[data-outcome-btn="${preset}"]`);
   if (activeBtn) {
@@ -888,6 +961,8 @@ function selectOutcomePreset(preset) {
       : (preset === 'Payment Received' || preset === 'Sale Won' || preset === 'Order Placed') ? 'ring-emerald-400'
       : preset === 'Activated' ? 'ring-blue-400'
       : preset === 'Activation Follow-Up Completed' ? 'ring-teal-400'
+      : (preset === 'Sale Lost' || preset === 'Not Interested') ? 'ring-rose-400'
+      : preset === 'Gone Cold' ? 'ring-slate-400'
       : 'ring-fiber-400';
     activeBtn.classList.add('ring-2', ringColor);
   }
@@ -940,8 +1015,14 @@ function selectOutcomePreset(preset) {
       statusEl.value = 'Unable to Reach';
     } else if (preset === 'Not Interested') {
       statusEl.value = 'Not Interested';
+    } else if (preset === 'Sale Lost') {
+      statusEl.value = 'Sale Lost';
+    } else if (preset === 'Gone Cold') {
+      statusEl.value = 'Gone Cold';
     }
   }
+
+  updateLostColdNoticeVisibility();
 
   // If agent edits promised payment date in Sale Won, auto-select Payment Promised
   const salePromDateEl = document.getElementById('co-sale-promised-pay-date');
@@ -977,7 +1058,8 @@ async function submitCallOutcome() {
 
   if (!customerId) return;
 
-  const needsNextDate = (selectedOutcomePreset === 'Callback Rescheduled' || selectedOutcomePreset === 'No Answer / Voicemail' || selectedOutcomePreset === 'No Payment - Reschedule');
+  const isClosingLostOrCold = isClosedLostOrColdStatus(selectedOutcomePreset) || isClosedLostOrColdStatus(customStatus);
+  const needsNextDate = !isClosingLostOrCold && (selectedOutcomePreset === 'Callback Rescheduled' || selectedOutcomePreset === 'No Answer / Voicemail' || selectedOutcomePreset === 'No Payment - Reschedule');
 
   // Validate 8-day limit for regular callback reschedules
   if (needsNextDate && nextDate) {
@@ -994,7 +1076,7 @@ async function submitCallOutcome() {
   }
 
   // Validate new promised payment date is provided when needed
-  if (selectedOutcomePreset === 'New Payment Date' && !newPromisedPayDate) {
+  if (!isClosingLostOrCold && selectedOutcomePreset === 'New Payment Date' && !newPromisedPayDate) {
     showToast("Please select a new Promised Payment Date.", "error");
     return;
   }
@@ -1016,16 +1098,16 @@ async function submitCallOutcome() {
       outcome: selectedOutcomePreset,
       customStatus: customStatus,
       notes: notes,
-      nextAction: needsNextDate ? 'Call Back' : (selectedOutcomePreset === 'Payment Received' ? '' : ''),
-      nextActionDate: needsNextDate ? nextDate : '',
-      nextActionTime: needsNextDate ? nextTime : '',
-      packageChoice: selectedOutcomePreset === 'Sale Won' ? pkgChoice : '',
+      nextAction: isClosingLostOrCold ? 'No Further Action' : (needsNextDate ? 'Call Back' : (selectedOutcomePreset === 'Payment Received' ? '' : '')),
+      nextActionDate: isClosingLostOrCold ? '' : (needsNextDate ? nextDate : ''),
+      nextActionTime: isClosingLostOrCold ? '' : (needsNextDate ? nextTime : ''),
+      packageChoice: (!isClosingLostOrCold && selectedOutcomePreset === 'Sale Won') ? pkgChoice : '',
       paymentType: payType || '',
       easyPayNumber: easyPayNumberVal.trim(),
       orderNumber: orderNumberVal.trim().toUpperCase(),
-      newPromisedPaymentDate: selectedOutcomePreset === 'New Payment Date' ? newPromisedPayDate : (selectedOutcomePreset === 'Sale Won' ? salePromisedPayDate : ''),
+      newPromisedPaymentDate: isClosingLostOrCold ? '' : (selectedOutcomePreset === 'New Payment Date' ? newPromisedPayDate : (selectedOutcomePreset === 'Sale Won' ? salePromisedPayDate : '')),
       // Referral lead data from activation follow-up
-      referralLead: (selectedOutcomePreset === 'Activation Follow-Up Completed' && referralFirstName && referralCell) ? {
+      referralLead: (!isClosingLostOrCold && selectedOutcomePreset === 'Activation Follow-Up Completed' && referralFirstName && referralCell) ? {
         firstName: referralFirstName,
         surname: referralSurname,
         cellNumber: referralCell,
@@ -1044,7 +1126,11 @@ async function submitCallOutcome() {
       nextActionDate: payload.nextActionDate,
       dateTime: new Date().toISOString()
     });
-    showToast(`Call logged: ${selectedOutcomePreset}! Queue updated.`);
+    if ((result && result.isClosed) || isClosingLostOrCold) {
+      showToast(`Outcome finalized (${(result && result.newStatus) || selectedOutcomePreset}). Customer closed & hidden from your queue and worklist.`);
+    } else {
+      showToast(`Call logged: ${selectedOutcomePreset}! Queue updated.`);
+    }
     if (result && result.referralCode) {
       showToast(`🎁 Referral Code: ${result.referralCode} — share with customer!`);
     }
@@ -1058,6 +1144,7 @@ async function submitCallOutcome() {
       if (el) el.value = '';
     });
     refreshDailyData();
+    if (currentView === 'worklist') loadWorklist();
   } catch (err) {
     showToast(err.message, "error");
   } finally {
@@ -1070,8 +1157,18 @@ async function submitCallOutcome() {
 function handleLeadStatusChange(status) {
   const today = getTodayStr();
   const orderDateEl = document.getElementById('nf-order-date');
-  if (status === 'Won') {
-    orderDateEl.value = today;
+  if (status === 'Won' || status === 'Order Placed') {
+    if (orderDateEl) orderDateEl.value = today;
+  }
+  if (isClosedLostOrColdStatus(status)) {
+    const naEl = document.getElementById('nf-next-action');
+    const ndEl = document.getElementById('nf-next-action-date');
+    const ntEl = document.getElementById('nf-next-action-time');
+    const outcomeEl = document.getElementById('nf-outcome');
+    if (naEl) naEl.value = 'No Further Action';
+    if (ndEl) ndEl.value = '';
+    if (ntEl) ntEl.value = '';
+    if (outcomeEl && !outcomeEl.value.trim()) outcomeEl.value = status;
   }
 }
 
@@ -1094,8 +1191,9 @@ async function submitLead(overrideId = null) {
   const max8d = addDaysToToday(8);
 
   const status = document.getElementById('nf-status').value;
-  const nextActionDate = document.getElementById('nf-next-action-date').value;
-  if (nextActionDate && status !== 'Activated') {
+  const isClosing = isClosedLostOrColdStatus(status);
+  const nextActionDate = isClosing ? '' : document.getElementById('nf-next-action-date').value;
+  if (!isClosing && nextActionDate && status !== 'Activated') {
     if (nextActionDate > max8d) {
       showToast("Next action date cannot exceed 8 days from today (8-day limit).", "error");
       return;
@@ -1225,7 +1323,10 @@ async function loadWorklist() {
       const cStr = encodeURIComponent(JSON.stringify(c));
       return `<tr class="border-b border-white/5 hover:bg-white/[0.03] transition-colors group cursor-pointer" onclick="openLeadDetail('${cStr}')">
         <td class="px-4 py-3.5">
-          <p class="font-semibold text-white text-sm">${escHtml(c.name)}</p>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <p class="font-semibold text-white text-sm">${escHtml(c.name)}</p>
+            ${(c.isWinBack || isWinBackStatus(c.status)) ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/30">🔄 Win-Back</span>` : ''}
+          </div>
           <p class="text-xs text-gray-500 mt-0.5">${escHtml(c.customerId)}</p>
         </td>
         <td class="px-4 py-3.5">
@@ -1305,8 +1406,10 @@ function goPage(page) {
 
 function statusBadge(status) {
   const s = (status || '').toLowerCase();
+  if (s.includes('win-back') || s.includes('winback')) return `<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/25">🔄 ${escHtml(status)}</span>`;
   if (s.includes('won') || s.includes('activated')) return `<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/20">${escHtml(status)}</span>`;
-  if (s.includes('lost') || s.includes('cancel')) return `<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-red-500/15 text-red-400 border border-red-500/20">${escHtml(status)}</span>`;
+  if (s.includes('cold')) return `<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-500/20 text-slate-300 border border-slate-500/30">❄️ ${escHtml(status)}</span>`;
+  if (s.includes('lost') || s.includes('cancel') || s.includes('not interested') || s.includes('closed') || s.includes('wrong')) return `<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-red-500/15 text-red-400 border border-red-500/20">${escHtml(status)}</span>`;
   if (s.includes('pending') || s.includes('call')) return `<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/20">${escHtml(status)}</span>`;
   return `<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-500/15 text-blue-400 border border-blue-500/20">${escHtml(status || 'New')}</span>`;
 }
@@ -1356,13 +1459,26 @@ function closeQuickEdit() {
   document.getElementById('modal-quick-edit').classList.add('hidden');
 }
 
+function handleQuickEditStatusChange(status) {
+  if (isClosedLostOrColdStatus(status)) {
+    const naEl = document.getElementById('qe-next-action');
+    const ndEl = document.getElementById('qe-next-action-date');
+    const ntEl = document.getElementById('qe-next-action-time');
+    if (naEl) naEl.value = 'No Further Action';
+    if (ndEl) ndEl.value = '';
+    if (ntEl) ntEl.value = '';
+  }
+}
+
 async function submitQuickEdit() {
   const customerId = document.getElementById('qe-customer-id').value;
-  const nextDate = document.getElementById('qe-next-action-date').value;
+  const statusVal = document.getElementById('qe-status').value;
+  const isClosing = isClosedLostOrColdStatus(statusVal);
+  const nextDate = isClosing ? '' : document.getElementById('qe-next-action-date').value;
   const max8d = addDaysToToday(8);
   const today = getTodayStr();
 
-  if (nextDate) {
+  if (!isClosing && nextDate) {
     if (nextDate > max8d) {
       showToast("Next action date cannot exceed 8 days from today (8-day limit).", "error");
       return;
@@ -1373,19 +1489,26 @@ async function submitQuickEdit() {
     }
   }
 
-  const nextTime = document.getElementById('qe-next-action-time') ? document.getElementById('qe-next-action-time').value : '';
+  const nextTime = isClosing ? '' : (document.getElementById('qe-next-action-time') ? document.getElementById('qe-next-action-time').value : '');
 
   const payload = {
     package: document.getElementById('qe-package').value,
-    status: document.getElementById('qe-status').value,
-    nextAction: document.getElementById('qe-next-action').value,
+    status: statusVal,
+    outcome: isClosing ? statusVal : '',
+    nextAction: isClosing ? 'No Further Action' : document.getElementById('qe-next-action').value,
     nextActionDate: nextDate,
-    nextActionTime: nextTime
+    nextActionTime: nextTime,
+    promisedPaymentDate: isClosing ? '' : undefined
   };
 
   try {
-    await callBackend('quickUpdateSalesData', { customerId, data: payload });
-    showToast("Lead updated successfully!");
+    const res = await callBackend('quickUpdateSalesData', { customerId, data: payload });
+    if ((res && res.isClosed) || isClosing) {
+      showToast(`Finalized as "${statusVal}". Customer closed & hidden from your queue and worklist.`);
+      closeLeadDetail();
+    } else {
+      showToast("Lead updated successfully!");
+    }
     closeQuickEdit();
     loadWorklist();
     refreshDailyData();

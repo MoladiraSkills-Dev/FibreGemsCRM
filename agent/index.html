@@ -696,6 +696,8 @@
                 <option value="After-Sales Completed">After-Sales Completed</option>
                 <option value="Win-back Required">Win-back Required</option>
                 <option value="Win-back In Progress">Win-back In Progress</option>
+                <option value="Sale Lost">Sale Lost (Close &amp; Hide)</option>
+                <option value="Gone Cold">Gone Cold (Close &amp; Hide)</option>
                 <option value="Not Interested">Not Interested</option>
                 <option value="Wrong Number">Wrong Number</option>
                 <option value="Cancelled">Cancelled</option>
@@ -889,17 +891,35 @@
           <button type="button" onclick="selectOutcomePreset('Not Interested')" data-outcome-btn="Not Interested"
             class="outcome-preset-btn p-3 rounded-xl border border-red-500/40 bg-red-500/10 hover:bg-red-500/20 text-left transition-all">
             <div class="flex items-center gap-2">
-              <span class="text-base">❌</span>
+              <span class="text-base">🚫</span>
               <span class="text-xs font-semibold text-red-300">Not Interested</span>
             </div>
-            <p class="text-[11px] text-gray-400 mt-1">Flag as lost lead</p>
+            <p class="text-[11px] text-gray-400 mt-1">Declined — close &amp; hide</p>
+          </button>
+
+          <button type="button" onclick="selectOutcomePreset('Sale Lost')" data-outcome-btn="Sale Lost"
+            class="outcome-preset-btn p-3 rounded-xl border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-left transition-all">
+            <div class="flex items-center gap-2">
+              <span class="text-base">❌</span>
+              <span class="text-xs font-semibold text-rose-300">Sale Lost</span>
+            </div>
+            <p class="text-[11px] text-gray-400 mt-1">Lost deal — close &amp; hide</p>
+          </button>
+
+          <button type="button" onclick="selectOutcomePreset('Gone Cold')" data-outcome-btn="Gone Cold"
+            class="outcome-preset-btn p-3 rounded-xl border border-slate-500/40 bg-slate-500/10 hover:bg-slate-500/20 text-left transition-all col-span-2">
+            <div class="flex items-center gap-2">
+              <span class="text-base">❄️</span>
+              <span class="text-xs font-semibold text-slate-200">Gone Cold</span>
+            </div>
+            <p class="text-[11px] text-gray-400 mt-1">Customer stopped responding / went cold — close &amp; hide unless reopened in Win-Back Season</p>
           </button>
         </div>
 
         <!-- Payment Follow-Up Presets (shown when isPromisedPayment) -->
-        <div id="co-payment-presets" class="hidden grid grid-cols-1 gap-2.5">
+        <div id="co-payment-presets" class="hidden grid grid-cols-2 gap-2.5">
           <button type="button" onclick="selectOutcomePreset('Payment Received')" data-outcome-btn="Payment Received"
-            class="outcome-preset-btn p-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-left transition-all">
+            class="outcome-preset-btn p-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-left transition-all col-span-2">
             <div class="flex items-center gap-2">
               <span class="text-base">✅</span>
               <span class="text-xs font-semibold text-emerald-300">Payment Received</span>
@@ -913,26 +933,67 @@
               <span class="text-base">📅</span>
               <span class="text-xs font-semibold text-purple-300">New Payment Date</span>
             </div>
-            <p class="text-[11px] text-gray-400 mt-1">Client promises payment on a new date</p>
+            <p class="text-[11px] text-gray-400 mt-1">Promises new pay date</p>
           </button>
 
           <button type="button" onclick="selectOutcomePreset('No Payment - Reschedule')"
             data-outcome-btn="No Payment - Reschedule"
             class="outcome-preset-btn p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-left transition-all">
             <div class="flex items-center gap-2">
-              <span class="text-base">📵</span>
-              <span class="text-xs font-semibold text-amber-300">No Payment - Reschedule</span>
+              <span class="text-base">🗓️</span>
+              <span class="text-xs font-semibold text-amber-300">Reschedule Follow-Up</span>
             </div>
-            <p class="text-[11px] text-gray-400 mt-1">No answer / not ready — reschedule call back</p>
+            <p class="text-[11px] text-gray-400 mt-1">Not ready — call back</p>
           </button>
 
           <button type="button" onclick="selectOutcomePreset('No Answer / Voicemail')"
             data-outcome-btn="No Answer / Voicemail"
-            class="outcome-preset-btn p-3 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-left transition-all">
+            class="outcome-preset-btn p-3 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-left transition-all col-span-2">
             <div class="flex items-center gap-2">
               <span class="text-base">📵</span>
-              <span class="text-xs font-semibold text-white">No Answer / VM</span>
+              <span class="text-xs font-semibold text-white">No Answer / Voicemail</span>
             </div>
+            <p class="text-[11px] text-gray-400 mt-1">Left voicemail — retry callback</p>
+          </button>
+
+          <button type="button" onclick="selectOutcomePreset('Sale Lost')" data-outcome-btn="Sale Lost"
+            class="outcome-preset-btn p-3 rounded-xl border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-left transition-all">
+            <div class="flex items-center gap-2">
+              <span class="text-base">❌</span>
+              <span class="text-xs font-semibold text-rose-300">Sale Lost</span>
+            </div>
+            <p class="text-[11px] text-gray-400 mt-1">Cancelled / lost — hide lead</p>
+          </button>
+
+          <button type="button" onclick="selectOutcomePreset('Gone Cold')" data-outcome-btn="Gone Cold"
+            class="outcome-preset-btn p-3 rounded-xl border border-slate-500/40 bg-slate-500/10 hover:bg-slate-500/20 text-left transition-all">
+            <div class="flex items-center gap-2">
+              <span class="text-base">❄️</span>
+              <span class="text-xs font-semibold text-slate-200">Gone Cold</span>
+            </div>
+            <p class="text-[11px] text-gray-400 mt-1">Unresponsive — hide lead</p>
+          </button>
+        </div>
+      </div>
+
+      <!-- Final Lost / Cold Closure Notice -->
+      <div id="co-lost-cold-notice" class="hidden mt-4 p-3.5 bg-rose-500/10 border border-rose-500/30 rounded-xl space-y-2.5">
+        <div class="flex items-start gap-2.5">
+          <span class="text-base mt-0.5">🔒</span>
+          <div>
+            <p class="text-xs font-bold text-rose-300">Final Outcome — Customer Will Be Closed &amp; Hidden</p>
+            <p class="text-[11px] text-gray-300 mt-0.5">
+              This customer will be removed from your Today's Call Backs and Worklist. You will not have to call or see them again unless an Admin places them into Win-Back Season.
+            </p>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-1.5 pt-1">
+          <span class="text-[10px] text-gray-400 uppercase font-semibold self-center mr-1">Quick Reason:</span>
+          <button type="button" onclick="appendOutcomeReasonNote('Price / Affordability')" class="px-2 py-0.5 rounded-md bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-gray-300 transition-colors">Price</button>
+          <button type="button" onclick="appendOutcomeReasonNote('Went with competitor')" class="px-2 py-0.5 rounded-md bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-gray-300 transition-colors">Competitor</button>
+          <button type="button" onclick="appendOutcomeReasonNote('No coverage / technical issue')" class="px-2 py-0.5 rounded-md bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-gray-300 transition-colors">No Coverage</button>
+          <button type="button" onclick="appendOutcomeReasonNote('Customer unreachable / went cold')" class="px-2 py-0.5 rounded-md bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-gray-300 transition-colors">Unreachable / Cold</button>
+          <button type="button" onclick="appendOutcomeReasonNote('Customer changed mind / cancelled')" class="px-2 py-0.5 rounded-md bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-gray-300 transition-colors">Changed Mind</button>
         </div>
       </div>
 
@@ -1097,7 +1158,7 @@
           <label class="field-label text-fiber-300 mb-0">Customer Status</label>
           <span class="text-[10px] text-gray-400">Can override auto-calculated status</span>
         </div>
-        <select id="co-custom-status" class="input-field">
+        <select id="co-custom-status" onchange="updateLostColdNoticeVisibility()" class="input-field">
           <option value="">-- Auto-set by outcome --</option>
           <option value="Payment Promised">Payment Promised (Promised to Pay)</option>
           <option value="Payment Received">Payment Received</option>
@@ -1111,8 +1172,14 @@
           <option value="Activated">Activated</option>
           <option value="After-Sales Due">After-Sales Due</option>
           <option value="After-Sales Completed">After-Sales Completed</option>
+          <option value="Win-back In Progress">Win-back In Progress</option>
           <option value="Unable to Reach">Unable to Reach</option>
-          <option value="Not Interested">Not Interested</option>
+          <option value="Sale Lost">Sale Lost (Final - Close &amp; Hide)</option>
+          <option value="Gone Cold">Gone Cold (Final - Close &amp; Hide)</option>
+          <option value="Not Interested">Not Interested (Final - Close &amp; Hide)</option>
+          <option value="Wrong Number">Wrong Number (Final - Close &amp; Hide)</option>
+          <option value="Cancelled">Cancelled (Final - Close &amp; Hide)</option>
+          <option value="Closed">Closed (Final - Close &amp; Hide)</option>
         </select>
       </div>
 
@@ -1170,7 +1237,7 @@
         </div>
         <div>
           <label class="field-label">Status</label>
-          <select id="qe-status" class="input-field">
+          <select id="qe-status" onchange="handleQuickEditStatusChange(this.value)" class="input-field">
             <option value="New Lead">New Lead</option>
             <option value="Contact Attempted">Contact Attempted</option>
             <option value="Contacted">Contacted</option>
@@ -1186,7 +1253,10 @@
             <option value="Win-back Required">Win-back Required</option>
             <option value="Win-back In Progress">Win-back In Progress</option>
             <option value="Unable to Reach">Unable to Reach</option>
+            <option value="Sale Lost">Sale Lost (Final - Close &amp; Hide)</option>
+            <option value="Gone Cold">Gone Cold (Final - Close &amp; Hide)</option>
             <option value="Not Interested">Not Interested</option>
+            <option value="Wrong Number">Wrong Number</option>
             <option value="Cancelled">Cancelled</option>
             <option value="Closed">Closed</option>
           </select>
@@ -1199,6 +1269,8 @@
             <option value="Send Info">Send Info</option>
             <option value="Follow Up Payment">Follow Up Payment</option>
             <option value="Schedule Installation">Schedule Installation</option>
+            <option value="Win-back Call">Win-back Call</option>
+            <option value="No Further Action">No Further Action</option>
           </select>
         </div>
         <div>
@@ -1362,9 +1434,14 @@
                   <option value="Activated">Activated</option>
                   <option value="After-Sales Due">After-Sales Due</option>
                   <option value="After-Sales Completed">After-Sales Completed</option>
+                  <option value="Win-back In Progress">Win-back In Progress</option>
                   <option value="Unable to Reach">Unable to Reach</option>
+                  <option value="Sale Lost">Sale Lost (Final - Close &amp; Hide)</option>
+                  <option value="Gone Cold">Gone Cold (Final - Close &amp; Hide)</option>
                   <option value="Not Interested">Not Interested</option>
+                  <option value="Wrong Number">Wrong Number</option>
                   <option value="Cancelled">Cancelled</option>
+                  <option value="Closed">Closed</option>
                 </select>
                 <div class="flex items-center gap-1.5">
                   <button type="button" onclick="saveLeadStatusChange()" id="ld-save-status-btn"

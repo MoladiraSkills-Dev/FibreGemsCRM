@@ -78,6 +78,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   loadDashboard();
   checkMissedCallbacksBadge();
+  checkWinBackBadge();
 
   // Poll for dashboard updates every 30 seconds if on dashboard view
   setInterval(() => {
@@ -104,6 +105,7 @@ function switchAdminView(view) {
   document.getElementById('view-dashboard').classList.toggle('hidden', view !== 'dashboard');
   document.getElementById('view-callbacks').classList.toggle('hidden', view !== 'callbacks');
   document.getElementById('view-grid').classList.toggle('hidden', view !== 'grid');
+  document.getElementById('view-winback').classList.toggle('hidden', view !== 'winback');
   document.getElementById('view-sync').classList.toggle('hidden', view !== 'sync');
   document.getElementById('view-agents').classList.toggle('hidden', view !== 'agents');
 
@@ -113,6 +115,7 @@ function switchAdminView(view) {
     loadPromisedPayments();
   }
   else if (view === 'grid') loadMasterGrid();
+  else if (view === 'winback') loadWinBackView();
   else if (view === 'agents') loadAgentList();
 }
 
@@ -619,15 +622,40 @@ function handleDateRangeFilterChange(val) {
   applyGridFilters();
 }
 
+function isLostOrColdGridRecord(r) {
+  const s = String(r.status || '').toLowerCase().trim();
+  const rs = String(r.recordStatus || '').toLowerCase().trim();
+  if (s === 'duplicate' || rs === 'inactive') return false;
+  if (s.includes('win-back') || s.includes('winback')) return false;
+  return (
+    rs === 'expired' ||
+    s.includes('lost') ||
+    s.includes('cold') ||
+    s === 'not interested' ||
+    s === 'wrong number' ||
+    s === 'invalid lead' ||
+    s.includes('cancel') ||
+    s === 'closed'
+  );
+}
+
 function setGridQuickFilter(type) {
   activeQuickFilter = type;
 
   // Reset pills active styling
-  const pills = ['all', 'duplicates', 'expired_ep', 'promised', 'escalated', 'marked_duplicate'];
-  pills.forEach(p => {
-    const el = document.getElementById(`pill-${p}`);
+  const pillIds = {
+    all: 'pill-all',
+    duplicates: 'pill-duplicates',
+    expired_ep: 'pill-expired-ep',
+    promised: 'pill-promised',
+    escalated: 'pill-escalated',
+    marked_duplicate: 'pill-marked-dup',
+    lost_cold: 'pill-lost-cold'
+  };
+  Object.entries(pillIds).forEach(([p, domId]) => {
+    const el = document.getElementById(domId);
     if (el) {
-      if (p === type || (p === 'marked_duplicate' && type === 'marked_duplicate')) {
+      if (p === type) {
         el.className = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-fiber-500/25 text-fiber-300 border border-fiber-500/40 transition-all shadow-sm';
       } else {
         el.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-white/5 text-gray-300 hover:bg-white/10 border border-white/5 transition-all';
@@ -650,6 +678,8 @@ function setGridQuickFilter(type) {
     if (paySelect) paySelect.value = 'Promised_Payment';
   } else if (type === 'escalated') {
     if (statusSelect) statusSelect.value = 'Escalated - Stale Lead';
+  } else if (type === 'lost_cold') {
+    if (statusSelect) statusSelect.value = 'Lost';
   } else if (type === 'all') {
     if (dupSelect) dupSelect.value = '';
     if (paySelect) paySelect.value = '';
@@ -709,6 +739,7 @@ function applyGridFilters() {
   let countPromised = 0;
   let countEscalated = 0;
   let countMarkedDup = 0;
+  let countLostCold = 0;
 
   rawMasterGridData.forEach(r => {
     if (detectedDuplicateClusters.clientDupMap.has(String(r.id))) countDups++;
@@ -716,6 +747,7 @@ function applyGridFilters() {
     if (r.promisedPaymentDate) countPromised++;
     if (r.status === 'Escalated - Stale Lead') countEscalated++;
     if (r.status === 'Duplicate' || r.recordStatus === 'Inactive') countMarkedDup++;
+    if (isLostOrColdGridRecord(r)) countLostCold++;
   });
 
   const setPillCount = (id, val) => {
@@ -728,6 +760,7 @@ function applyGridFilters() {
   setPillCount('pill-count-promised', countPromised);
   setPillCount('pill-count-escalated', countEscalated);
   setPillCount('pill-count-marked-dup', countMarkedDup);
+  setPillCount('pill-count-lost-cold', countLostCold);
 
   // Filter dataset
   filteredMasterGridData = rawMasterGridData.filter(r => {
@@ -758,6 +791,8 @@ function applyGridFilters() {
         if (r.status !== 'Duplicate' && r.recordStatus !== 'Inactive') return false;
       } else if (statusVal === 'Inactive') {
         if (r.recordStatus !== 'Inactive') return false;
+      } else if (statusVal === 'Lost') {
+        if (!isLostOrColdGridRecord(r)) return false;
       } else {
         if (r.status !== statusVal) return false;
       }
@@ -1705,8 +1740,10 @@ function openReassignModalFromDetail() {
 
 function statusBadge(status) {
   const s = (status || '').toLowerCase();
+  if (s.includes('win-back') || s.includes('winback')) return `<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/30">🔄 ${escHtml(status)}</span>`;
   if (s.includes('won') || s.includes('activated')) return `<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/20">${escHtml(status)}</span>`;
-  if (s.includes('lost') || s.includes('cancel') || s.includes('expiry')) return `<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-red-500/15 text-red-400 border border-red-500/20">${escHtml(status)}</span>`;
+  if (s.includes('cold')) return `<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-500/20 text-slate-300 border border-slate-500/30">❄️ ${escHtml(status)}</span>`;
+  if (s.includes('lost') || s.includes('cancel') || s.includes('expiry') || s.includes('not interested') || s === 'closed' || s === 'wrong number') return `<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-red-500/15 text-red-400 border border-red-500/20">${escHtml(status)}</span>`;
   if (s.includes('pending') || s.includes('call')) return `<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/20">${escHtml(status)}</span>`;
   return `<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-500/15 text-blue-400 border border-blue-500/20">${escHtml(status || 'New')}</span>`;
 }
@@ -2019,4 +2056,343 @@ function filterTable(tbodyId, query) {
   Array.from(tbody.getElementsByTagName('tr')).forEach(tr => {
     tr.style.display = tr.textContent.toLowerCase().includes(q) ? '' : 'none';
   });
+}
+
+// ── Win-Back Season Management ───────────────────────────────
+let winBackSeasonState = { active: false, seasonName: 'Win-Back Season' };
+let winBackPoolData = [];
+let winBackActiveData = [];
+let winBackSelectedIds = new Set();
+let winBackModalCustomerIds = [];
+
+async function checkWinBackBadge() {
+  try {
+    const res = await callBackend('getAdminWinBackData');
+    if (res && res.seasonState) {
+      updateWinBackSeasonUI(res.seasonState, (res.activeWinBacks || []).length);
+    }
+  } catch (e) {
+    console.warn('Could not load win-back season badge:', e.message);
+  }
+}
+
+function updateWinBackSeasonUI(seasonState, activeCount = 0) {
+  winBackSeasonState = seasonState || { active: false, seasonName: 'Win-Back Season' };
+  const isActive = !!winBackSeasonState.active;
+
+  const navBadge = document.getElementById('nav-winback-badge');
+  if (navBadge) {
+    navBadge.classList.toggle('hidden', !isActive);
+    if (isActive) navBadge.textContent = activeCount > 0 ? `Active (${activeCount})` : 'Active';
+  }
+
+  const badge = document.getElementById('wb-season-badge');
+  if (badge) {
+    if (isActive) {
+      badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+      badge.textContent = `🟢 ${winBackSeasonState.seasonName || 'Win-Back Season'} Active`;
+    } else {
+      badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/10 text-gray-300 border border-white/15';
+      badge.textContent = '⚫ Season Inactive';
+    }
+  }
+
+  const nameInput = document.getElementById('wb-season-name');
+  if (nameInput && winBackSeasonState.seasonName) {
+    nameInput.value = winBackSeasonState.seasonName;
+  }
+
+  const toggleBtn = document.getElementById('wb-toggle-season-btn');
+  if (toggleBtn) {
+    if (isActive) {
+      toggleBtn.className = 'px-4 py-2 rounded-xl text-xs font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/30 transition-all';
+      toggleBtn.textContent = '⏸ Pause Win-Back Season';
+    } else {
+      toggleBtn.className = 'px-4 py-2 rounded-xl text-xs font-bold bg-fuchsia-500/20 hover:bg-fuchsia-500/30 text-fuchsia-200 border border-fuchsia-500/30 transition-all';
+      toggleBtn.textContent = '▶ Start Win-Back Season';
+    }
+  }
+
+  const closeRemBtn = document.getElementById('wb-close-remaining-btn');
+  if (closeRemBtn) {
+    closeRemBtn.classList.toggle('hidden', activeCount === 0);
+  }
+}
+
+async function loadWinBackView() {
+  const poolBody = document.getElementById('wb-pool-body');
+  const activeBody = document.getElementById('wb-active-body');
+  if (poolBody) poolBody.innerHTML = `<tr><td colspan="7" class="px-6 py-8 text-center"><div class="spinner mx-auto mb-2"></div><p class="text-xs text-gray-400">Loading lost &amp; cold pool...</p></td></tr>`;
+  if (activeBody) activeBody.innerHTML = `<tr><td colspan="6" class="px-6 py-6 text-center"><div class="spinner mx-auto mb-2"></div><p class="text-xs text-gray-400">Loading active win-backs...</p></td></tr>`;
+
+  try {
+    const res = await callBackend('getAdminWinBackData');
+    winBackPoolData = res.pool || [];
+    winBackActiveData = res.activeWinBacks || [];
+    const stats = res.stats || {};
+
+    updateWinBackSeasonUI(res.seasonState, winBackActiveData.length);
+
+    const setStat = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v ?? 0; };
+    setStat('wb-stat-pool', stats.poolCount);
+    setStat('wb-stat-lost', stats.saleLostCount);
+    setStat('wb-stat-cold', stats.goneColdCount);
+    setStat('wb-stat-active', stats.activeWinBackCount);
+
+    winBackSelectedIds.clear();
+    updateWinBackSelectionCount();
+    renderWinBackActiveTable();
+    renderWinBackPool();
+  } catch (err) {
+    if (poolBody) poolBody.innerHTML = `<tr><td colspan="7" class="px-6 py-8 text-center text-red-400 text-xs">Failed to load win-back data: ${escHtml(err.message)}</td></tr>`;
+    if (activeBody) activeBody.innerHTML = `<tr><td colspan="6" class="px-6 py-6 text-center text-red-400 text-xs">${escHtml(err.message)}</td></tr>`;
+  }
+}
+
+function renderWinBackActiveTable() {
+  const tbody = document.getElementById('wb-active-body');
+  if (!tbody) return;
+
+  if (winBackActiveData.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="px-6 py-8 text-center text-gray-500 text-xs">No customers are currently in Win-Back Season. Select customers from the Lost &amp; Cold Pool below to reopen them.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = winBackActiveData.map(c => `
+    <tr class="border-b border-white/5 hover:bg-fuchsia-950/15 text-xs">
+      <td class="px-4 py-3">
+        <p class="font-bold text-white">${escHtml(c.name || 'Unnamed')}</p>
+        <p class="text-[11px] text-gray-500 font-mono">${escHtml(c.customerId)}</p>
+      </td>
+      <td class="px-4 py-3 font-mono text-gray-300">${escHtml(c.cellNumber || '—')}</td>
+      <td class="px-4 py-3 text-gray-300 font-medium">${escHtml(c.agentName || 'Unassigned')}</td>
+      <td class="px-4 py-3">${statusBadge(c.status)}</td>
+      <td class="px-4 py-3 font-mono text-fuchsia-300">${escHtml(c.nextActionDate || '—')}</td>
+      <td class="px-4 py-3 text-gray-400">${escHtml(c.lastOutcome || '—')}</td>
+    </tr>
+  `).join('');
+}
+
+function getFilteredWinBackPool() {
+  const q = (document.getElementById('wb-search')?.value || '').trim().toLowerCase();
+  const reason = (document.getElementById('wb-filter-reason')?.value || 'all');
+
+  return winBackPoolData.filter(c => {
+    if (q) {
+      const match = (
+        (c.name || '').toLowerCase().includes(q) ||
+        (c.customerId || '').toLowerCase().includes(q) ||
+        (c.cellNumber || '').toLowerCase().includes(q) ||
+        (c.agentName || '').toLowerCase().includes(q) ||
+        (c.status || '').toLowerCase().includes(q)
+      );
+      if (!match) return false;
+    }
+
+    const s = (c.status || '').toLowerCase();
+    const rs = (c.recordStatus || '').toLowerCase();
+    if (reason === 'Sale Lost') return s === 'sale lost';
+    if (reason === 'Gone Cold') return s.includes('cold');
+    if (reason === 'Not Interested') return s === 'not interested';
+    if (reason === 'expired') return rs === 'expired' || s.includes('expiry') || s.includes('expired');
+    if (reason === 'other') return s !== 'sale lost' && !s.includes('cold') && s !== 'not interested' && rs !== 'expired' && !s.includes('expiry') && !s.includes('expired');
+    return true;
+  });
+}
+
+function renderWinBackPool() {
+  const tbody = document.getElementById('wb-pool-body');
+  if (!tbody) return;
+
+  const list = getFilteredWinBackPool();
+  if (list.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" class="px-6 py-10 text-center text-gray-500 text-xs">No lost or cold customers match your filter.</td></tr>`;
+    updateWinBackSelectionCount();
+    return;
+  }
+
+  tbody.innerHTML = list.map(c => {
+    const checked = winBackSelectedIds.has(c.customerId);
+    return `
+      <tr class="border-b border-white/5 hover:bg-white/[0.03] text-xs ${checked ? 'bg-fuchsia-500/10' : ''}">
+        <td class="px-4 py-3">
+          <input type="checkbox" onchange="toggleSelectWinBackRow('${escJs(c.customerId)}', this.checked)" ${checked ? 'checked' : ''}
+            class="rounded bg-white/10 border-white/20 text-fuchsia-500 focus:ring-0 cursor-pointer">
+        </td>
+        <td class="px-4 py-3">
+          <p class="font-bold text-white">${escHtml(c.name || 'Unnamed')}</p>
+          <p class="text-[11px] text-gray-500 font-mono">${escHtml(c.customerId)}</p>
+        </td>
+        <td class="px-4 py-3 font-mono text-gray-300">${escHtml(c.cellNumber || '—')}</td>
+        <td class="px-4 py-3 text-gray-300">${escHtml(c.agentName || 'Unassigned')}</td>
+        <td class="px-4 py-3">
+          ${statusBadge(c.status || c.recordStatus)}
+          ${c.lastOutcome && c.lastOutcome !== c.status ? `<p class="text-[10px] text-gray-500 mt-0.5">${escHtml(c.lastOutcome)}</p>` : ''}
+        </td>
+        <td class="px-4 py-3 font-mono text-gray-400">${escHtml(c.lastContactDate || c.lastUpdated || '—')}</td>
+        <td class="px-4 py-3 text-right">
+          <button onclick="openWinBackModalForCustomer('${escJs(c.customerId)}')"
+            class="px-2.5 py-1.5 rounded-lg bg-fuchsia-500/15 hover:bg-fuchsia-500/25 text-fuchsia-300 border border-fuchsia-500/30 text-[11px] font-bold transition-all whitespace-nowrap">
+            🔄 Set in Win-Back
+          </button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  updateWinBackSelectionCount();
+}
+
+function toggleSelectAllWinBackPool(checked) {
+  const list = getFilteredWinBackPool();
+  if (checked) {
+    list.forEach(c => winBackSelectedIds.add(c.customerId));
+  } else {
+    list.forEach(c => winBackSelectedIds.delete(c.customerId));
+  }
+  renderWinBackPool();
+}
+
+function toggleSelectWinBackRow(id, checked) {
+  if (checked) winBackSelectedIds.add(id);
+  else winBackSelectedIds.delete(id);
+  updateWinBackSelectionCount();
+}
+
+function updateWinBackSelectionCount() {
+  const count = winBackSelectedIds.size;
+  const countEl = document.getElementById('wb-selected-count');
+  if (countEl) countEl.textContent = count;
+  const bulkBtn = document.getElementById('wb-bulk-btn');
+  if (bulkBtn) bulkBtn.disabled = count === 0;
+  const selectAllEl = document.getElementById('wb-select-all');
+  const filtered = getFilteredWinBackPool();
+  if (selectAllEl) {
+    selectAllEl.checked = filtered.length > 0 && filtered.every(c => winBackSelectedIds.has(c.customerId));
+  }
+}
+
+async function toggleWinBackSeason() {
+  const nextActive = !winBackSeasonState.active;
+  const seasonName = (document.getElementById('wb-season-name')?.value || '').trim() || 'Win-Back Season';
+  try {
+    const res = await callBackend('adminToggleWinBackSeason', {
+      active: nextActive,
+      seasonName: seasonName,
+      closeOpenWinBacks: false
+    });
+    updateWinBackSeasonUI(res.seasonState, winBackActiveData.length);
+    showToast(nextActive
+      ? `✅ ${res.seasonState.seasonName} is now ACTIVE. Agents can see & call assigned Win-Back leads.`
+      : `⏸ Win-Back Season paused. Agents will not see Win-Back leads until resumed.`);
+  } catch (err) {
+    showToast('Failed to toggle Win-Back Season: ' + err.message, 'error');
+  }
+}
+
+async function endSeasonAndCloseRemaining() {
+  if (!confirm(`End Win-Back Season and return all ${winBackActiveData.length} unconverted win-back lead(s) to "Gone Cold" so agents no longer see them?`)) {
+    return;
+  }
+  const seasonName = (document.getElementById('wb-season-name')?.value || '').trim() || 'Win-Back Season';
+  try {
+    const res = await callBackend('adminToggleWinBackSeason', {
+      active: false,
+      seasonName: seasonName,
+      closeOpenWinBacks: true
+    });
+    showToast(`Win-Back Season ended. ${res.closedCount} unconverted lead(s) moved back to Gone Cold.`);
+    await loadWinBackView();
+  } catch (err) {
+    showToast('Failed to end Win-Back Season: ' + err.message, 'error');
+  }
+}
+
+function openWinBackModalForCustomer(customerId) {
+  if (!customerId) return;
+  const record = winBackPoolData.find(c => c.customerId === customerId)
+    || masterGridRecordsMap.get(String(customerId))
+    || {};
+  const label = record.name || record.fullName || customerId;
+  openWinBackAssignModal([String(customerId)], `Reopening "${label}" (${customerId})`);
+}
+
+function openWinBackModalForPoolSelection() {
+  const ids = Array.from(winBackSelectedIds);
+  if (ids.length === 0) {
+    showToast('Select at least one customer first.', 'warning');
+    return;
+  }
+  openWinBackAssignModal(ids, `${ids.length} customer(s) selected from Lost & Cold Pool`);
+}
+
+function openWinBackModalForGridSelection() {
+  const ids = Array.from(gridSelectedIds);
+  if (ids.length === 0) {
+    showToast('Select at least one client in the Master Grid.', 'warning');
+    return;
+  }
+  openWinBackAssignModal(ids, `${ids.length} client(s) selected from Master Grid`);
+}
+
+function openWinBackAssignModal(ids, summaryText) {
+  winBackModalCustomerIds = ids;
+  document.getElementById('wb-modal-summary').textContent = summaryText;
+  document.getElementById('wb-modal-date').value = getTodayStr();
+  document.getElementById('wb-modal-season').value = (document.getElementById('wb-season-name')?.value || '').trim() || winBackSeasonState.seasonName || 'Win-Back Season';
+  document.getElementById('wb-modal-notes').value = '';
+  populateAgentDropdown('wb-modal-agent');
+  document.getElementById('wb-modal-agent').value = '';
+  document.getElementById('modal-winback-assign').classList.remove('hidden');
+}
+
+function closeWinBackAssignModal() {
+  document.getElementById('modal-winback-assign').classList.add('hidden');
+}
+
+async function submitWinBackAssignment() {
+  if (!winBackModalCustomerIds.length) return;
+  const targetDate = document.getElementById('wb-modal-date').value;
+  const reassignToAgentId = document.getElementById('wb-modal-agent').value;
+  const seasonName = document.getElementById('wb-modal-season').value.trim() || 'Win-Back Season';
+  const notes = document.getElementById('wb-modal-notes').value.trim();
+  const btn = document.getElementById('wb-modal-submit-btn');
+
+  if (!targetDate) {
+    showToast('Please select a target Win-Back call date.', 'error');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.innerHTML = `<div class="spinner-sm mx-auto"></div>`;
+
+  try {
+    const res = await callBackend('adminSetWinBack', {
+      customerIds: winBackModalCustomerIds,
+      targetDate: targetDate,
+      reassignToAgentId: reassignToAgentId || null,
+      seasonName: seasonName,
+      notes: notes,
+      activateSeason: true
+    });
+
+    closeWinBackAssignModal();
+    updateWinBackSeasonUI(res.seasonState, (winBackActiveData.length || 0) + (res.updatedCount || 0));
+    showToast(`🔄 ${res.updatedCount} customer(s) set in ${res.seasonState.seasonName} for ${targetDate}!`);
+
+    if (currentAdminView === 'winback') {
+      await loadWinBackView();
+    } else if (currentAdminView === 'grid') {
+      deselectAllGridRows();
+      await loadMasterGrid();
+    }
+    if (currentViewingCustomerId && winBackModalCustomerIds.includes(String(currentViewingCustomerId))) {
+      await fetchCustomerDetailHistory(currentViewingCustomerId);
+    }
+  } catch (err) {
+    showToast('Failed to set Win-Back Season: ' + err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🔄 Set in Win-Back Season';
+  }
 }

@@ -38,14 +38,15 @@ function clearSession() {
 const CACHEABLE_ACTIONS = new Set([
   'getAgentWorklist', 'getAgentDailyQueue', 'getAgentActivityLog',
   'getAdminDashboard', 'getAdminMasterGrid', 'getAdminCustomerDetail', 'getAdminCallbackReport',
-  'getAgentList', 'getAdminPromisedPayments'
+  'getAgentList', 'getAdminPromisedPayments', 'getAdminWinBackData'
 ]);
 
 /** Actions that change data — bust cache on call. */
 const MUTATING_ACTIONS = new Set([
   'handleAgentLeadUpdate', 'logCallOutcome', 'quickUpdateSalesData', 'issueNewEasyPay',
   'createAgent', 'updateAgent', 'setAgentTempPassword', 'deleteAgent',
-  'adminUpdateFollowUp', 'logSupportTicket', 'updateSupportTicket',
+  'adminUpdateFollowUp', 'adminSetWinBack', 'adminToggleWinBackSeason',
+  'logSupportTicket', 'updateSupportTicket',
   'runAgilitySync', 'uploadAgilityReport', 'enforceLeadLifecycleRules', 'markCustomerDuplicate',
   'deleteCustomer', 'deleteDuplicateCustomers'
 ]);
