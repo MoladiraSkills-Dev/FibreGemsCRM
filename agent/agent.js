@@ -775,7 +775,8 @@ function openLeadDetail(cObjStr) {
   if (qeBtn) {
     qeBtn.onclick = (e) => {
       e.stopPropagation();
-      openQuickEdit(c.customerId, c.name, c.package, c.status, c.nextAction, c.nextActionDate);
+      closeLeadDetail();
+      openQuickEdit(c.customerId, c.name, c.package, c.status, c.nextAction, c.nextActionDate, c.nextActionTime);
     };
   }
 
@@ -1445,13 +1446,28 @@ async function loadActivityLog() {
 }
 
 // ── Quick Edit Modal ─────────────────────────────────────────
-function openQuickEdit(customerId, name, pkg, status, nextAction, nextActionDate) {
+function openQuickEdit(customerId, name, pkg, status, nextAction, nextActionDate, nextActionTime) {
   document.getElementById('qe-customer-id').value = customerId;
   document.getElementById('qe-customer-name').textContent = name;
-  document.getElementById('qe-package').value = pkg;
+
+  // Ensure the customer's current package is selectable even if it isn't one of
+  // the standard options (e.g. "Other" or a legacy value) — otherwise the
+  // select would show blank and the agent couldn't see what they're changing.
+  const pkgSelect = document.getElementById('qe-package');
+  const cleanPkg = (pkg || '').trim();
+  if (cleanPkg && !Array.from(pkgSelect.options).some(o => o.value === cleanPkg)) {
+    const opt = document.createElement('option');
+    opt.value = cleanPkg;
+    opt.textContent = cleanPkg;
+    pkgSelect.appendChild(opt);
+  }
+  pkgSelect.value = cleanPkg;
+
   document.getElementById('qe-status').value = status || 'New Lead';
   document.getElementById('qe-next-action').value = nextAction;
   document.getElementById('qe-next-action-date').value = nextActionDate;
+  const timeEl = document.getElementById('qe-next-action-time');
+  if (timeEl) timeEl.value = nextActionTime || '';
   document.getElementById('modal-quick-edit').classList.remove('hidden');
 }
 
