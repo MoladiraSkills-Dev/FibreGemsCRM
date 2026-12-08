@@ -814,6 +814,7 @@ Agility is an external ISP management platform. It generates order reports conta
 | `contractproductname` contains | CRM `Product_Package` value |
 |---|---|
 | `fttr-20-10` | Vuma Reach 20Mbps/10Mbps |
+| `fttr-10-5`, `10mbps/5` | Vuma Reach 10Mbps/5Mbps |
 | `fttr-10-10` | Vuma Reach 10Mbps/10Mbps |
 | Anything else | Other |
 
